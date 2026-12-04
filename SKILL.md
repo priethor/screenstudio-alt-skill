@@ -1,6 +1,6 @@
 ---
 name: screenstudio-alt
-description: Screen-Studio-style post-production for screen recordings, headless — PR demo videos, release highlight reels and long product walkthroughs, auto speed-up of idle, auto-zoom on click clusters, keystroke overlay chips, smoothed synthetic cursor, and 9:16 vertical export that follows the action. Use when polishing a screen recording / demo video for sharing, when the user mentions Screen Studio, auto-zoom, idle speed-up, or vertical/social video from a screen capture, and for any social-facing demo (vertical output is the default for those).
+description: Screen-Studio-style post-production for screen recordings, headless — PR demo videos, release highlight reels and long product walkthroughs, auto speed-up of idle, auto-zoom on click clusters, keystroke overlay chips, smoothed synthetic cursor, and 9:16 vertical export that follows the action; plus a scenes mode for motion-graphics product videos (floating UI captures, serif headlines, 16:9 and 9:16 from one script). Use when polishing a screen recording / demo video for sharing, when the user mentions Screen Studio, auto-zoom, idle speed-up, or vertical/social video from a screen capture, and for any social-facing demo (vertical output is the default for those), and for release teasers or product videos built from UI captures and a scene script.
 author: Conner K Ward
 ---
 
@@ -240,6 +240,100 @@ What made the difference in practice:
   available, say it was skipped and that the motion check was frame-based.
 - **Clean up.** The spec, its artifacts and any test environment started for it are
   throwaway; remove them once the video is rendered.
+
+## Scenes mode (motion-graphics product videos)
+
+For release videos and product announcements that should feel designed rather than recorded:
+short scenes on a brand background, pieces of real UI floating large, headlines in a display
+serif, a narrative device that carries the story, and an end card. Everything above (highlight,
+walkthrough) polishes one linear screen recording; scenes mode composes a video from separate
+UI captures and a script, so the next video is a new script and new captures, not new code.
+
+Use it when the video sells an idea in 15-60 s (release teaser, social clip, feature launch).
+Use a highlight or walkthrough when the viewer needs to see the real flow, pointer and all
+(PR demos, tutorials, anything where "how do I do it" matters more than "what is it").
+
+Engine: [HyperFrames](https://github.com/heygen-com/hyperframes) (Apache-2.0) renders HTML +
+GSAP deterministically, frame by frame in headless Chrome. Remotion was the other candidate but
+needs a paid company license above 3 employees. Versions are pinned in `scenes/package.json`.
+
+```bash
+cd scenes && npm install                      # once
+node scenes/capture-element.mjs steps.mjs --out pieces --state state.json --scale 2
+node scenes/build.mjs scenes.json --out out --fps 60 --quality high   # both 16x9 and 9x16
+python3 src/flashes.py out/<name>-16x9.mp4    # 1-3 frame flashes; must print 0
+```
+
+`build.mjs` sets `HYPERFRAMES_NO_TELEMETRY=1` and `DO_NOT_TRACK=1`: HyperFrames sends usage
+telemetry otherwise. Run renders through it, not `npx hyperframes render` by hand.
+
+### Capture: one element at a time
+
+`scenes/capture-element.mjs` drives a Playwright page and saves only the elements you point
+at, at 2x. A `steps.mjs` module default-exports `async ({ page, ctx, shot, clip, frame, css, boxOf }) => {}`:
+
+- `shot(target, name, { pad, transparent })` saves `name.png` once two screenshots in a row
+  are identical, so hover fades, popovers opening and notices never land in a layer. A target
+  is a locator, an array of locators (their union) or a page box `{x, y, width, height}`.
+- `clip(target, name, action, { fps })` records the element while `action` runs, as VP9 with
+  alpha (`name.webm`), timed by wall clock.
+- `frame(selector)` reaches into same-origin iframes (the block editor canvas); `css(text)`
+  injects CSS into the page and every frame (hide toolbars, carets).
+
+What worked:
+
+- **States, not recordings.** For an interaction (typing `#Meet`, a dropdown filtering, a value
+  filling in), take a stable `shot` of every state with the **same box** and let the script
+  step or fade between them. Recording the same interaction showed 1-3 frame intermediate
+  states (dropdowns, date pickers, hover highlights, notices); states can't.
+- **Fixed clock.** `page.clock.install()` before loading, and `page.clock.setSystemTime()` right
+  before anything that stamps the time, so dates read "10:00 AM" instead of the real time.
+- **Recreate the data each run** through the REST API at the start of `steps.mjs`: the run
+  changes it (adds a trait, fills a date), so a second run would otherwise start from the end.
+- **Mind where popovers open.** Autocomplete opened *above* the line; size the box to include it.
+- **Don't capture parts that move while the app loads** (sidebars with favorites, recents):
+  boxes measured mid-layout came out offset. Draw those labels in the script instead.
+
+### The script
+
+`scenes.json`: `brand` (bg, accent, accent2, display font file, optional `mark` logo in the
+corner) and `scenes`, each with `dur`, `transition` (`blur`, `scale` or `cut`) and `pieces`.
+`scenes/example/scenes.json` shows every piece (`example/make-assets.sh` makes its placeholder
+layers). Every piece takes:
+
+- `at`: one position per format, `{"16x9": {...}, "9x16": {...}}`, both required, so the
+  vertical cut is composed rather than cropped. `x`/`y` are fractions of the frame, `anchor`
+  (`center`, `left`, `top-left`...) says which point of the piece sits there, `w` is its width
+  as a fraction of the frame; headlines take `size` in px.
+- `in` (seconds from the scene start), `until` (a later scene id to stay on screen through),
+  `enter` (`rise`, `fade`, `pop`, `drop`, `none`), `exit`, `move` (`[{in, dur, at}]`), and
+  `on` (another piece's id: position inside it, as fractions of its box, and move with it).
+
+Pieces:
+
+- `headline`: `lines`, `*word*` in the accent color, words enter one by one; `lineAt` times.
+- `float`: a captured layer (`src`, png or webm) or `states: [{src, in}]` with `fade`
+  (0 = step, for typing). `crop: {top, right, bottom, left}` as fractions of the source; crop
+  generously, UI text must read at least ~20 px in the output.
+- `type`: typewriter text (`text`, `cps`, `font`, `size`).
+- `value`: `values` + `times`; each change rolls the old value out and the new one in. Two
+  value pieces with the same times change "in several places at once".
+- `rails`: the narrative device. `lanes` (label, emoji or image icon, `cards`), `drops`
+  (`{lane, src, in}`: a card falls into a lane) and `glow` (`{src: [..], in}`: the same item
+  lights up in every lane at once). `at` takes `card` (width fraction) and `dir` (`row`/`column`).
+- `endcard`: `logo`, `title`, `url` pill.
+
+Layout that matched the reference level: headline in the left third and the piece in the right
+two thirds for 16:9, headline on top and the piece below at ~90% width for 9:16. Scenes of
+2.5-4 s; pieces of the next scene start 0.15 s before the previous exit ends.
+
+### Review
+
+Contact sheet of 5-6 frames per format, a strip at 10 fps across each scene change, and
+`src/flashes.py` on both renders. Then the video-model critique below.
+
+Cost, for a 21 s pilot on an M-series Mac: both formats at 60 fps render in ~40 s, drafts
+(`--fps 30 --quality draft`) in ~20 s. The next video is a script and a capture steps file.
 
 ## Changing this skill
 

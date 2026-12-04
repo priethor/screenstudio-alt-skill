@@ -1,0 +1,51 @@
+{
+  "name": "example",
+  "brand": {
+    "bg": "#040a18",
+    "accent": "#5b8cff",
+    "accent2": "#55e6ff",
+    "display": { "family": "Instrument Serif", "src": "~/.cache/screenstudio-scenes/fonts/InstrumentSerif-Regular.ttf" }
+  },
+  "scenes": [
+    {
+      "id": "open", "dur": 2.2, "transition": "blur",
+      "pieces": [
+        { "type": "headline", "lines": ["One idea,", "*one scene*"], "lineAt": [0.1, 0.7],
+          "at": { "16x9": { "x": 0.5, "y": 0.5, "size": 150 }, "9x16": { "x": 0.5, "y": 0.5, "size": 140 } } }
+      ]
+    },
+    {
+      "id": "ui", "dur": 3.5, "transition": "scale",
+      "pieces": [
+        { "type": "headline", "lines": ["Real UI,", "*floating*"],
+          "at": { "16x9": { "x": 0.08, "y": 0.5, "anchor": "left", "size": 110 }, "9x16": { "x": 0.5, "y": 0.14, "size": 110 } } },
+        { "id": "card", "type": "float", "in": 0.3,
+          "states": [{ "src": "assets/card-a.png" }, { "src": "assets/card-b.png", "in": 1.8 }],
+          "at": { "16x9": { "x": 0.66, "y": 0.5, "w": 0.5 }, "9x16": { "x": 0.5, "y": 0.55, "w": 0.86 } } },
+        { "type": "value", "on": "card", "in": 0.3, "values": ["Draft", "Published"], "times": [0, 1.8],
+          "size": 34, "color": "#111", "bg": "#e8eefc",
+          "at": { "16x9": { "x": 0.75, "y": 0.12 }, "9x16": { "x": 0.75, "y": 0.12 } } }
+      ]
+    },
+    {
+      "id": "rails", "dur": 3.5, "transition": "blur",
+      "pieces": [
+        { "type": "rails",
+          "lanes": [
+            { "label": "Inbox", "icon": "📥", "cards": ["assets/row-1.png", "assets/row-2.png"] },
+            { "label": "Done", "icon": "✅", "cards": ["assets/row-3.png"] }
+          ],
+          "drops": [{ "lane": 1, "src": "assets/row-1.png", "in": 1.4 }],
+          "glow": [{ "src": "assets/row-1.png", "in": 2.1 }],
+          "at": { "16x9": { "x": 0.5, "y": 0.5, "card": 0.3 }, "9x16": { "x": 0.5, "y": 0.5, "dir": "column", "card": 0.8 } } }
+      ]
+    },
+    {
+      "id": "end", "dur": 2.4,
+      "pieces": [
+        { "type": "endcard", "logo": "assets/logo.png", "title": "Made with scenes mode", "url": "example.com",
+          "at": { "16x9": { "x": 0.5, "y": 0.5, "size": 96 }, "9x16": { "x": 0.5, "y": 0.5, "size": 80 } } }
+      ]
+    }
+  ]
+}
