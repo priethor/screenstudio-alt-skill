@@ -18,6 +18,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { boxOf, regionOf } from './lib.mjs';
 
 const argv = process.argv.slice(2);
 const opt = (name, fallback) => {
@@ -56,28 +57,7 @@ if (opt('css')) await css(opt('css'));
 
 const frame = (selector) => page.frameLocator(selector).first();
 
-// A target is a locator, an array of locators (their union) or a page box {x, y, width, height}.
-async function boxOf(target) {
-	if (Array.isArray(target)) {
-		const boxes = await Promise.all(target.map(boxOf));
-		const x = Math.min(...boxes.map((b) => b.x)), y = Math.min(...boxes.map((b) => b.y));
-		const r = Math.max(...boxes.map((b) => b.x + b.width)), btm = Math.max(...boxes.map((b) => b.y + b.height));
-		return { x, y, width: r - x, height: btm - y };
-	}
-	if (typeof target.boundingBox !== 'function') return target;
-	await target.waitFor();
-	return target.boundingBox();
-}
-
-async function regionOf(target, pad = 0) {
-	const b = await boxOf(target);
-	return {
-		x: Math.max(0, b.x - pad),
-		y: Math.max(0, b.y - pad),
-		width: Math.min(vw, b.width + pad * 2),
-		height: Math.min(vh, b.height + pad * 2),
-	};
-}
+const regionFor = (target, pad = 0) => regionOf(target, pad, { width: vw, height: vh });
 
 // Two identical screenshots in a row: transient states (popovers opening, hover fades,
 // notices) never end up in a layer.
@@ -93,7 +73,7 @@ async function stableShot(clip, transparent, timeout = 4000) {
 }
 
 async function shot(locator, name, { pad = 0, transparent = false } = {}) {
-	const clip = await regionOf(locator, pad);
+	const clip = await regionFor(locator, pad);
 	const file = path.join(out, `${name}.png`);
 	fs.writeFileSync(file, await stableShot(clip, transparent));
 	console.log('shot', file, `${Math.round(clip.width)}x${Math.round(clip.height)}`);
@@ -101,7 +81,7 @@ async function shot(locator, name, { pad = 0, transparent = false } = {}) {
 }
 
 async function clip(locator, name, action, { pad = 0, transparent = false, fps = 30, tail = 400 } = {}) {
-	const region = await regionOf(locator, pad);
+	const region = await regionFor(locator, pad);
 	const dir = path.join(out, `${name}.frames`);
 	fs.rmSync(dir, { recursive: true, force: true });
 	fs.mkdirSync(dir);

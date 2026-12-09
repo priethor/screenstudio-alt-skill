@@ -1,0 +1,9 @@
+{
+  "clip": "out/rec",
+  "out": "out/example.mp4",
+  "size": [1080, 1080],
+  "backdrop": "circuit",
+  "camera": {
+    "look": [{ "from": "menu-0.3", "to": "end-0.6", "x": 360, "y": 150 }]
+  }
+}

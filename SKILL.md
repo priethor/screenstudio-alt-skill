@@ -1,6 +1,6 @@
 ---
 name: screenstudio-alt
-description: Screen-Studio-style post-production for screen recordings, headless — PR demo videos, release highlight reels and long product walkthroughs, auto speed-up of idle, auto-zoom on click clusters, keystroke overlay chips, smoothed synthetic cursor, and 9:16 vertical export that follows the action; plus a scenes mode for motion-graphics product videos (floating UI captures, serif headlines, 16:9 and 9:16 from one script). Use when polishing a screen recording / demo video for sharing, when the user mentions Screen Studio, auto-zoom, idle speed-up, or vertical/social video from a screen capture, and for any social-facing demo (vertical output is the default for those), and for release teasers or product videos built from UI captures and a scene script.
+description: Screen-Studio-style post-production for screen recordings, headless — PR demo videos, release highlight reels and long product walkthroughs, auto speed-up of idle, auto-zoom on click clusters, keystroke overlay chips, smoothed synthetic cursor, and 9:16 vertical export that follows the action; plus a scenes mode for motion-graphics product videos (floating UI captures, serif headlines, 16:9 and 9:16 from one script) and a component mode that records one live UI component isolated on an animated backdrop (Cortext circuit and synapse backdrops included). Use when polishing a screen recording / demo video for sharing, when the user mentions Screen Studio, auto-zoom, idle speed-up, or vertical/social video from a screen capture, and for any social-facing demo (vertical output is the default for those), and for release teasers or product videos built from UI captures and a scene script, or short clips of a single component floating on a dynamic background.
 author: Conner K Ward
 ---
 
@@ -334,6 +334,85 @@ Contact sheet of 5-6 frames per format, a strip at 10 fps across each scene chan
 
 Cost, for a 21 s pilot on an M-series Mac: both formats at 60 fps render in ~40 s, drafts
 (`--fps 30 --quality draft`) in ~20 s. The next video is a script and a capture steps file.
+
+## Component mode (one live component, floating)
+
+Short clips (8-15 s, one feature each) that show a single piece of the real app, such as a
+composer, a command palette or a document header, floating large on an animated backdrop, with
+its real interaction: menus open with their own animation, text types, the piece grows. No
+captions; the copy goes in the post. Use it for release threads and feature teasers where the
+whole window would be noise. Use highlight mode when the viewer needs the surrounding UI to
+follow, and scenes mode when the video needs headlines and a story across several pieces.
+
+```bash
+cd scenes && npm install                                               # once
+node scenes/component/record.mjs recipe.mjs --out rec --state state.json # live app → rec/component.webm (alpha)
+node scenes/component/compose.mjs clip.json                              # → mp4; --size 1080x1920 / 1920x1080, --backdrop name
+python3 src/flashes.py clip.mp4
+```
+
+`scenes/component/example/` runs without any app (`app.html`, `recipe.mjs`, `clip.json`).
+
+### Recording: the recipe
+
+`record.mjs` opens the app in Playwright at 2x (viewport 1280x1000 by default) and runs a recipe
+module, `export default async (api) => {}`:
+
+- `api.isolate({ show, hide, card, frame })` hides everything but the `show` selectors (and
+  their descendants) and makes the page transparent. Include `.components-popover` or the
+  app's menu class so menus survive. `card: { selector, radius }` rounds the piece. `frame`
+  works inside an editor iframe: `{ name: 'editor-canvas', show: [children of the root to
+  keep], card: { width, top, padding } }` turns the root container into a white card that grows
+  with its content.
+- `api.record(target, { pad, grow })` starts capturing the target's box plus `grow`
+  (`{ bottom: 400 }` for a menu that opens below). The target also sets the camera's default
+  framing. For something that only exists while open (a modal), open it, take its
+  `boundingBox()`, close it and pass the box.
+- `api.travel(locatorOrPoint, { s, at })`, `api.click()`, `api.type(text, delay)`,
+  `api.press(key)`, `api.rest(s)`, `api.hidePointer()`, `api.mark(name)`. The pointer is hidden
+  until the first `travel` (keyboard-only clips have none) and enters from below the piece.
+
+Captures are PNG with alpha while the app runs in real time: ~50 fps for a composer, ~30 for a
+document header, ~18 for a full palette. The pointer, camera and backdrop are synthetic and
+always run at 60 fps.
+
+### Composing: clip.json
+
+```json
+{ "clip": "rec", "out": "clip.mp4", "size": [1080, 1080], "backdrop": "circuit",
+  "camera": { "zoom": [[0, "fit*0.9"], ["open+1.3", "fit"], ["end", "fit*1.04"]],
+              "look": [{ "from": "menu-0.3", "to": "props", "dx": -60, "dy": 150 }],
+              "nudge": 0.12 } }
+```
+
+- The camera centers on the target and follows a spring, so it never stops and never snaps.
+  The pointer nudges it (`nudge`, 0 for keyboard clips) and a `look` points it at a spot for a
+  while (absolute `x`/`y` or `dx`/`dy` from the center). Times are seconds, mark names
+  (`"menu-0.3"`) or `"end-1"`; `fit` is the target filling ~82% of the frame.
+- Defaults: a slow push from `fit*0.88` to `fit`, a touch closer at the end.
+- The pointer fades out after a second still (typing, reading) and comes back when it moves.
+- Backdrops (`scenes/backgrounds.js`), deterministic, with their own shadow under the piece:
+  `circuit` (Cortext banner: traces with 45° bends and ring terminals, cyan pulses), `synapse`
+  (a drifting neural mesh with signals hopping between nodes), `aurora` (soft blue and cyan
+  light on navy) and `dots` (light paper, a bending dot grid). `palette` in clip.json
+  overrides colors (`night`, `glow`, `trace`, `node`, `pulse`, `accent`, `paper`, `dot`).
+
+What made the difference:
+
+- **Isolate in the live app, don't cut out afterwards.** CSS `visibility` keeps the layout but
+  hides the rest; menus are portals, so list them in `show`.
+- **Inject iframe CSS after load.** Gutenberg writes the editor canvas itself, so styles added
+  at document creation get lost; `isolate` adds them to the loaded frame.
+- **Same `color-scheme` on page and iframe**, or Chrome paints an opaque backdrop behind the
+  iframe.
+- **Keep shadows out of the capture.** The composition adds them (`drop-shadow` on the alpha
+  clip), so the capture box can stay tight and fast, and shadows never get cut by its edge.
+- Hide transient notices (`.components-snackbar-list`) in `hide`; cut off in a corner they
+  read as a glitch.
+
+Dead ends, so they're not retried: Chrome's virtual time (frames stall once the editor takes
+focus), the screencast API (always 1x), and CSS `zoom: 2` on the page (Floating UI menus land
+in the wrong place).
 
 ## Changing this skill
 

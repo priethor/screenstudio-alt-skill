@@ -1,0 +1,19 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;background:#eee;margin:0}
+.composer{position:absolute;left:340px;top:300px;width:600px;background:#fff;border-radius:16px;padding:14px 16px;display:flex;align-items:center;gap:10px}
+.composer input{flex:1;border:0;font:inherit;outline:0}
+.pick{border:1px solid #ddd;background:#fafafa;border-radius:999px;padding:6px 12px;cursor:pointer;font:inherit}
+.send{width:34px;height:34px;border-radius:50%;border:0;background:#3858e9;color:#fff;cursor:pointer}
+.menu{position:absolute;left:640px;top:370px;width:240px;background:#fff;border-radius:12px;padding:6px;box-shadow:0 12px 30px rgba(0,0,0,.15);
+  opacity:0;transform:translateY(-6px) scale(.98);transition:opacity .15s,transform .15s;pointer-events:none}
+.menu.open{opacity:1;transform:none;pointer-events:auto}
+.menu div{padding:8px 10px;border-radius:8px;cursor:pointer}.menu div:hover{background:#eef2ff}
+</style></head><body>
+<div class="composer"><input placeholder="Ask anything"><button class="pick">Balanced ▾</button><button class="send">↑</button></div>
+<div class="menu"><div>Fast</div><div>Balanced</div><div>Strong</div></div>
+<script>
+const pick = document.querySelector('.pick'), menu = document.querySelector('.menu');
+pick.onclick = () => menu.classList.toggle('open');
+menu.onclick = (e) => { pick.textContent = e.target.textContent + ' ▾'; menu.classList.remove('open'); };
+</script></body></html>
