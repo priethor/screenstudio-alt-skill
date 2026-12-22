@@ -12,10 +12,10 @@
 //   await api.travel(locator); await api.click(); await api.type('meet'); api.mark('typed'); ...
 // The script ends the recording when the recipe returns.
 import { chromium } from 'playwright';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { boxOf, regionOf } from '../lib.mjs';
 
 const argv = process.argv.slice(2);
@@ -31,6 +31,7 @@ if (!recipeFile || !out) {
 }
 const [VW, VH] = opt('viewport', '1280x1000').split('x').map(Number);
 const FPS = 60;
+const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 const browser = await chromium.launch();
 const ctx = await browser.newContext({
@@ -170,7 +171,10 @@ async function press(key) { await page.keyboard.press(key); }
 
 function hidePointer() { hidden = true; log(); }
 
-function mark(name) { marks[name] = now(); }
+// A mark names a moment for the camera and, unless `compare: false`, a state whose still is
+// compared with the last recording. Put state marks after the UI has settled (results shown).
+const noCompare = new Set();
+function mark(name, { compare = true } = {}) { marks[name] = now(); if (!compare) noCompare.add(name); }
 
 const api = {
 	page, ctx, frame: (name) => page.frameLocator(`iframe[name="${name}"]`).first(),
@@ -189,6 +193,11 @@ try {
 }
 
 // --- output: frames on a steady 60 fps clock -----------------------------------------------
+
+// The last recording's state stills, kept to tell what changed in this one.
+const marksDir = path.join(out, 'marks'), prevDir = path.join(out, 'marks.prev');
+fs.rmSync(prevDir, { recursive: true, force: true });
+if (fs.existsSync(marksDir)) fs.renameSync(marksDir, prevDir);
 
 const dir = path.join(out, 'frames');
 fs.rmSync(dir, { recursive: true, force: true });
@@ -217,4 +226,19 @@ for (let i = 0; i < N; i++) {
 fs.writeFileSync(path.join(out, 'component.json'), JSON.stringify({
 	size: [region.width, region.height], fps: FPS, duration: N / FPS, target, marks, pointer,
 }));
+// One still per mark: the screen 0.6 s after it (or just before the next mark), once the state
+// it names has settled. Compared with the previous recording's stills, it says which states
+// changed.
+fs.mkdirSync(marksDir, { recursive: true });
+const order = Object.entries(marks).sort((a, b) => a[1] - b[1]);
+for (const [k, [name, at]] of order.entries()) {
+	if (noCompare.has(name)) continue;
+	const until = Math.min(at + 0.6, (k + 1 < order.length ? order[k + 1][1] : end) - 0.05);
+	const still = [...frames].reverse().find((f) => f.t <= until && f.t >= at) || frames.find((f) => f.t >= at);
+	if (still) fs.writeFileSync(path.join(marksDir, `${name}.png`), still.data);
+}
+if (fs.existsSync(prevDir)) {
+	const r = spawnSync('python3', [path.join(SKILL, 'src/compare-states.py'), prevDir, marksDir], { encoding: 'utf8' });
+	process.stdout.write(r.stdout || r.stderr);
+}
 console.log(`recorded ${frames.length} frames over ${end.toFixed(1)}s (${(frames.length / end).toFixed(0)} fps) → ${out}`);

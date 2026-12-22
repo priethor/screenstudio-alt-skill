@@ -347,7 +347,7 @@ follow, and scenes mode when the video needs headlines and a story across severa
 ```bash
 cd scenes && npm install                                               # once
 node scenes/component/record.mjs recipe.mjs --out rec --state state.json # live app → rec/component.webm (alpha)
-node scenes/component/compose.mjs clip.json                              # → mp4; --size 1080x1920 / 1920x1080, --backdrop name
+node scenes/component/compose.mjs clip.json                              # → mp4; --size 1080x1920, --backdrop name, --zoom calm
 python3 src/flashes.py clip.mp4
 ```
 
@@ -372,6 +372,16 @@ module, `export default async (api) => {}`:
   `api.press(key)`, `api.rest(s)`, `api.hidePointer()`, `api.mark(name)`. The pointer is hidden
   until the first `travel` (keyboard-only clips have none) and enters from below the piece.
 
+**What changed since last time.** Each mark is also a state: `record.mjs` keeps a still of it
+(0.6 s after the mark, in `rec/marks/`) and, when it records over an earlier take, compares
+them state by state: `unchanged`, `nearly the same` (a caret, antialiasing) or `CHANGED`, with
+how much of the piece differs, where, and `rec/marks/<state>.diff.png` with the change
+outlined. Re-recording a clip for a new release then says which screens moved; look at every
+`CHANGED` one before publishing, and if the recipe fails, a control moved or was renamed and
+the clip's story may need updating. Put state marks after the UI has settled (after waiting
+for the results, not before typing the query); a mark that only times the camera takes
+`api.mark(name, { compare: false })`. Two takes of the same app report `unchanged`.
+
 Captures are PNG with alpha while the app runs in real time: ~50 fps for a composer, ~30 for a
 document header, ~18 for a full palette. The pointer, camera and backdrop are synthetic and
 always run at 60 fps.
@@ -390,6 +400,11 @@ always run at 60 fps.
   while (absolute `x`/`y` or `dx`/`dy` from the center). Times are seconds, mark names
   (`"menu-0.3"`) or `"end-1"`; `fit` is the target filling ~82% of the frame.
 - Defaults: a slow push from `fit*0.88` to `fit`, a touch closer at the end.
+- How much the camera moves is one setting, `"level"` in `camera` or `--zoom`: `none` (still
+  camera on the piece), `calm` (half the zoom, slower follow), `standard` (as written) or
+  `lively` (1.6x the zoom, quicker). Write zooms for `standard`; use `calm` when the person
+  asks for less movement, `none` when motion could bother viewers, `lively` for short social
+  clips, and check at `lively` that what is being used stays in the frame.
 - The pointer fades out after a second still (typing, reading) and comes back when it moves.
 - Backdrops (`scenes/backgrounds.js`), deterministic, with their own shadow under the piece:
   `circuit` (Cortext banner: traces with 45° bends and ring terminals, cyan pulses), `synapse`

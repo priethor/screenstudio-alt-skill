@@ -3,13 +3,13 @@
 // that always drifts after the action and a synthetic macOS pointer, and render it.
 //
 //   node scenes/component/compose.mjs clip.json [--size 1080x1080] [--backdrop circuit]
-//        [--out file.mp4] [--quality draft|standard|high] [--fps 60]
+//        [--zoom none|calm|standard|lively] [--out file.mp4] [--quality draft|standard|high] [--fps 60]
 //
 // clip.json (paths relative to it; everything but `clip` optional):
 //   { "clip": "rec-dir", "out": "clip.mp4", "size": [1080, 1080], "backdrop": "circuit",
 //     "palette": { "pulse": "#55e6ff" }, "cursor": true,
 //     "camera": { "home": [x, y], "zoom": [[t, z], ...], "look": [{ "from": t, "to": t, "x": x, "y": y } or "dx"/"dy"],
-//                 "nudge": 0.12, "spring": 2.6 } }
+//                 "level": "standard", "nudge": 0.12, "spring": 2.6 } }
 // Times are seconds or "<mark>±s" / "end-s"; zoom values are numbers or "fit" / "fit*1.1"
 // (fit = the recorded target filling ~82% of the frame). x/y are in recording px.
 import { spawnSync } from 'node:child_process';
@@ -55,13 +55,20 @@ const time = (v) => {
 };
 const fit = 0.82 * Math.min(SW / T.width, SH / T.height);
 const zoomVal = (v) => (typeof v === 'number' ? v : fit * Number(String(v).replace(/^fit\*?/, '') || 1));
+// How much the camera moves, as one setting. Zooms are written for `standard`; the level
+// scales how far each one strays from `fit` and how quickly the camera follows. `none` keeps
+// the camera still on the piece.
+const LEVELS = { none: { k: 0, w: 1 }, calm: { k: 0.5, w: 0.7 }, standard: { k: 1, w: 1 }, lively: { k: 1.6, w: 1.4 } };
+const level = opt('zoom', camCfg.level || 'standard');
+if (!LEVELS[level]) throw new Error(`unknown zoom level ${level} (${Object.keys(LEVELS).join(', ')})`);
+const { k: strength, w: pace } = LEVELS[level];
 const zoomKeys = (camCfg.zoom || [[0, 'fit*0.88'], [0.5, 'fit*0.88'], [1.8, 'fit'], ['end-0.8', 'fit*1.03'], ['end', 'fit*0.97']])
-	.map(([t, z]) => [time(t), zoomVal(z)]);
+	.map(([t, z]) => [time(t), fit * (1 + (zoomVal(z) / fit - 1) * strength)]);
 const home = camCfg.home || [T.x + T.width / 2, T.y + T.height / 2];
 // A look is an absolute spot (x, y) or an offset from home (dx, dy), in recording px.
-const looks = (camCfg.look || []).map((l) => ({ from: time(l.from), to: l.to === undefined ? Infinity : time(l.to), x: l.x ?? home[0] + (l.dx || 0), y: l.y ?? home[1] + (l.dy || 0) }));
-const nudge = camCfg.nudge ?? 0.12;
-const w = camCfg.spring ?? 2.6;
+const looks = level === 'none' ? [] : (camCfg.look || []).map((l) => ({ from: time(l.from), to: l.to === undefined ? Infinity : time(l.to), x: l.x ?? home[0] + (l.dx || 0), y: l.y ?? home[1] + (l.dy || 0) }));
+const nudge = level === 'none' ? 0 : (camCfg.nudge ?? 0.12) * strength;
+const w = (camCfg.spring ?? 2.6) * pace;
 
 const smooth = (a) => a * a * a * (a * (a * 6 - 15) + 10);
 function zoomAt(t) {
@@ -175,4 +182,4 @@ const r = spawnSync(path.join(SCENES, 'node_modules/.bin/hyperframes'),
 	{ stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, HYPERFRAMES_NO_TELEMETRY: '1', DO_NOT_TRACK: '1' } });
 if (r.status !== 0) { console.error(r.stdout.toString().slice(-2000)); process.exit(1); }
 fs.rmSync(dir, { recursive: true, force: true });
-console.log(`rendered ${out} (${SW}x${SH}, ${backdrop}, ${dur.toFixed(1)}s) in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+console.log(`rendered ${out} (${SW}x${SH}, ${backdrop}, zoom ${level}, ${dur.toFixed(1)}s) in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
